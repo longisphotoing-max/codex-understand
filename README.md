@@ -19,11 +19,11 @@
 | 你想做什么 | 从这里开始 |
 | --- | --- |
 | 看懂整套方法 | 阅读 [Understand V5](skills/understand/SKILL.md)，从确认规则开始 |
-| 在一个项目里试用 | 先[接入 Skill 和项目约定](docs/setup.md#接入协作方法) |
-| 让程序拦住首轮写入 | 安装 Skill 后，再[启用四个 Hook](docs/setup.md#启用-hook) |
+| 在一个项目里试用 | [安装完整协作流程](docs/setup.md#启用-hook) |
+| 让程序拦住首轮写入 | 检查[工具权限与登记范围](docs/scope.md#一次批准能做什么) |
 | 判断是否适合自己的工作流 | 查看[公开版保留了什么、还需要什么](docs/scope.md) |
 
-**只安装 Hook 不会自动加载完整 Skill。** 示例面向 macOS 和 Linux 上的单主会话，建议先在测试项目里试用。
+**完整安装只需一份仓库。** 启用 Hook 后，普通交办会自动加载 Understand 全文和汇报规则。只想试读方法，也可以[单独使用 Skill](docs/setup.md#单独使用-skill)。适用于 macOS 和 Linux 上的单主会话，建议先用测试项目。
 
 ## 一次交办怎样走完
 
@@ -51,8 +51,8 @@ flowchart TD
 | --- | --- | --- |
 | 协作约定 | 何时读方法、何时停手 | [AGENTS.md](AGENTS.md) |
 | Understand | 根据上下文判断意图、证据和批准范围 | [Skill 正文](skills/understand/SKILL.md) |
-| Hook | 检查首轮工具、方案格式和登记所对应的会话轮次 | [事件入口](hooks/gate.py) · [方案检查](hooks/first_plan.py) |
-| 宿主 | 提供身份、工具权限、进程控制和外部操作回执 | [接入条件](docs/setup.md) |
+| Hook | 回看目标，检查方案、会话轮次和实际调用 | [事件入口](hooks/gate.py) · [方案检查](hooks/first_plan.py) |
+| 宿主 | 提供身份、沙箱、进程控制和外部操作回执 | [接入条件](docs/setup.md) |
 
 ## 同一个方案，五种回复
 
@@ -68,7 +68,9 @@ flowchart TD
 
 这也是程序和模型的分工。程序知道方案有没有展示、回复是否来自另一轮。模型要看懂「方向可以」后面的限定。把「可以」写成自动放行的关键词，会让第二种回复变得危险。
 
-首次登记后，程序不会逐条判断命令是否超出批准范围。请在实际工具端单独控制写入、付费和发布权限。
+批准后，程序按登记的补丁路径和一次性命令逐项检查。新消息到来时收回旧许可，保留目标和方案供核对。是否应该批准、命令实际上会影响什么，仍需模型和执行环境判断。
+
+[查看汇报方式](docs/reporting.md) · [了解会话恢复和停止范围](docs/scope.md)
 
 ## 离线验证
 
@@ -79,6 +81,8 @@ python3 -B -m unittest discover -s tests -v
 ```
 
 测试模拟 Hook 事件。要确认自己的 Codex 已加载方法并执行拦截，请继续做[会话验证](docs/setup.md#用新会话验收)。
+
+[查看隔离环境下的六轮实测](docs/verification.md)
 
 ## 许可
 

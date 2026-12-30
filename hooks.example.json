@@ -6,7 +6,8 @@
           {
             "type": "command",
             "command": "python3 -B \"$HOME/.codex/understand-public/hooks/gate.py\"",
-            "timeout": 5
+            "timeout": 5,
+            "additionalContextLimit": 24000
           }
         ]
       }
@@ -34,6 +35,30 @@
       }
     ],
     "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$HOME/.codex/understand-public/hooks/gate.py\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$HOME/.codex/understand-public/hooks/gate.py\"",
+            "timeout": 5,
+            "additionalContextLimit": 24000
+          }
+        ],
+        "matcher": "resume|compact"
+      }
+    ],
+    "PostToolUse": [
       {
         "hooks": [
           {
