@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 import re
+import sys
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 METHOD = ROOT / "skills/understand/SKILL.md"
@@ -26,9 +28,18 @@ def remember(s, prompt):
         s["recent"] = (s.get("recent", []) + [note])[-4:]
 
 
+def resource(path):
+    if getattr(sys.modules["__main__"], "__loader__", None) and hasattr(
+        sys.modules["__main__"].__loader__, "archive"
+    ):
+        with zipfile.ZipFile(sys.modules["__main__"].__loader__.archive) as z:
+            return z.read(path.relative_to(ROOT).as_posix()).decode().strip()
+    return path.read_text(encoding="utf8").strip()
+
+
 def context(s):
-    skill = METHOD.read_text(encoding="utf8").strip()
-    report = REPORT.read_text(encoding="utf8").strip()
+    skill = resource(METHOD)
+    report = resource(REPORT)
     if not skill.startswith("---\nname: understand\n") or not report:
         raise ValueError("协作方法缺失")
     history = {

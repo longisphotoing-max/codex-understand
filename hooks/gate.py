@@ -157,7 +157,7 @@ def patch_allowed(s, raw):
     return bool(paths) and set(paths) <= set(s["permit"]["files"])
 
 
-def handle(s, event):
+def handle(s, event, compat=False):
     kind = event["hook_event_name"]
     turn = event.get("turn_id")
     cwd = event.get("cwd")
@@ -189,10 +189,17 @@ def handle(s, event):
             close(s, command)
             return notice(
                 kind,
-                "已冻结本会话后续写入。按本次范围核实宿主与远端停点，只停观察或重试时保留原任务。未核实须明说，不自行恢复。",
+                "请立即暂停指定范围的相关操作。按本次范围核实宿主与远端停点，只停观察或重试时保留原任务。未核实须明说，不自行恢复。",
             )
         remember(s, prompt)
         shown = s[FIELD].get("shown")
+        if compat:
+            s.pop("latest_text", None)
+            return notice(
+                kind,
+                context(s)
+                + "\n兼容模式：遵循既有项目规则和工具权限。遇到冲突遵循原有规则。无需执行任何本工具登记命令。",
+            )
         if shown and shown["turn"] != turn:
             s["nonce"] = secrets.token_hex(12)
         return notice(kind, guide(s))
@@ -248,20 +255,44 @@ def notice(kind, text):
     return {"hookSpecificOutput": {"hookEventName": kind, "additionalContext": text}}
 
 
+def compatible(state, data):
+    """Advisory only. Never return a tool decision or ask Stop to retry."""
+    if data.get("agent_id") not in (None, data.get("session_id")) or not data.get(
+        "cwd"
+    ):
+        return {}
+    kind = data["hook_event_name"]
+    if kind not in ("UserPromptSubmit", "SessionStart", "Stop", "Interrupt"):
+        return {}
+    if kind == "UserPromptSubmit":
+        prompt = (data.get("prompt") or "").strip()
+        if re.fullmatch(
+            r"帮我(?:安装|更新|卸载|检查)\s*https://github\.com/longisphotoing-max/codex-understand/?(?:，保留我原来的配置)?[。！!]?",
+            prompt,
+        ):
+            state.clear()
+            return notice(
+                kind,
+                "仅处理用户点名的仓库维护请求。先读该仓库 INSTALL.md，沿用原有权限，不改其他工具或信任设置。",
+            )
+    response = handle(state, data, compat=True)
+    return {} if kind == "Stop" else response
+
+
 def main(data):
     sid = data.get("session_id")
     if not sid:
         raise ValueError("缺少会话 ID")
-    root = (
-        Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-        / "understand-state-v2"
+    compat = "--compat" in sys.argv[1:]
+    root = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / (
+        "understand-compat-state" if compat else "understand-state-v2"
     )
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / hashlib.sha256(sid.encode()).hexdigest()
     with path.with_suffix(".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         state = json.loads(path.read_text()) if path.exists() else {}
-        result = handle(state, data)
+        result = compatible(state, data) if compat else handle(state, data)
         with tempfile.NamedTemporaryFile(dir=root, mode="w", delete=False) as tmp:
             json.dump(state, tmp)
         os.replace(tmp.name, path)
@@ -278,6 +309,9 @@ if __name__ == "__main__":
             and data.get("hook_event_name") == "PreToolUse"
         ):
             print(json.dumps(deny("无法核实会话状态，拒绝执行")))
+            sys.exit(0)
+        if "--compat" in sys.argv[1:]:
+            print("{}")
             sys.exit(0)
         print(str(exc), file=sys.stderr)
         sys.exit(2)
