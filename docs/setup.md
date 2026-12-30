@@ -4,7 +4,7 @@
 
 ## 启用 Hook
 
-推荐先读[一句话安装](../README.md#一句话安装)。需要自己执行时，请使用[安装器](../INSTALL.md)。安装器只使用 Python 标准库，适用于 macOS 和 Linux。变更前先结束相关任务，避免已打开的会话继续使用旧配置。
+推荐先读[一句话安装](../README.md#一句话安装)。需要自己执行时，请使用[安装器](../INSTALL.md)。安装器只使用 Python 标准库，适用于 Windows 原生、macOS 和 Linux。Windows 用户先读 [PowerShell 指南](windows.md)，下表为 macOS、Linux 和 WSL 命令。变更前先结束相关任务，避免已打开的会话继续使用旧配置。
 
 | 安装方式 | 命令 | 作用 |
 | --- | --- | --- |
@@ -19,6 +19,8 @@
 从最新仓库副本执行 `install.py update`、`install.py uninstall` 或 `install.py status`，项目级沿用原来的 `--project`。更新沿用原模式，切换模式要先卸载。旧版官方四项和六项完整示例可用 update 迁移，保留严格检查。自定义旧版命令需先核对，安装器只自动接管可完整匹配的示例。
 
 安装器在用户目录的 `codex-understand-managed/` 下分范围保存运行包、安装清单和写入前的 hooks.json 备份。备份可能包含私人设置，请勿分享。安装器不改 config.toml。卸载解除注册，保留备份、旧包、状态和宿主自行保存的信任记录，避免已打开的会话找不到脚本。退出并重启 Codex 后核实结果。
+
+配置目录优先使用 `CODEX_HOME`。未指定时 Windows 默认 `%USERPROFILE%\.codex`，macOS 和 Linux 默认 `~/.codex`。不要将项目级配置跨系统直接复制。
 
 首次启用或更新后，在 CLI 的 `/hooks` 中检查来源并信任需要的项。若出现问题，先核对来源、版本与信任状态。不要把备份整份覆盖到有后续修改的新配置上。
 

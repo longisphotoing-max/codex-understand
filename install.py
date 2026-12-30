@@ -1,15 +1,15 @@
-"""Manage an isolated Codex Understand installation. Python 3.10+, POSIX."""
+"""Manage an isolated Codex Understand installation. Python 3.10+, Windows and POSIX."""
 
 import argparse
 import base64
 import copy
-import fcntl
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
-import shlex
+import stat
+import re
 import shutil
 import subprocess
 import sys
@@ -17,8 +17,13 @@ import tempfile
 import zipfile
 
 SOURCE = Path(__file__).resolve().parent
+# -I excludes the script directory. Load the bundled module from this checkout.
+sys.path.insert(0, str(SOURCE / "hooks"))
+import platform_utils as platform  # noqa: E402
+
 TAG = "codex-understand-managed"
 RUNTIME = {
+    "platform_utils.py": "hooks/platform_utils.py",
     "__main__.py": "hooks/gate.py",
     "first_plan.py": "hooks/first_plan.py",
     "guidance.py": "hooks/guidance.py",
@@ -64,8 +69,26 @@ def parse(raw):
     return data
 
 
+def linked(path):
+    if path.is_symlink():
+        return True
+    if platform.WINDOWS:
+        try:
+            return bool(
+                path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            )
+        except FileNotFoundError:
+            return False
+    return False
+
+
+def has_registration(text):
+    value = re.sub(r"[\\/]+", "/", text).casefold()
+    return TAG in value or "understand-public/hooks/gate.py" in value
+
+
 def read(path):
-    require(not path.is_symlink(), "拒绝写入符号链接")
+    require(not linked(path), "拒绝写入符号链接")
     if not path.exists():
         return None
     require(path.is_file() and path.stat().st_nlink == 1, "请先核对文件类型与硬链接")
@@ -82,7 +105,7 @@ def atomic(path, data):
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-            if path.exists():
+            if not platform.WINDOWS and path.exists():
                 os.fchmod(f.fileno(), path.stat().st_mode & 0o777)
         except BaseException:
             Path(f.name).unlink(missing_ok=True)
@@ -105,15 +128,16 @@ def archive():
 
 def groups(pkg, mode):
     spec = parse(read(SOURCE / "hooks.example.json"))["hooks"]
-    command = shlex.join([sys.executable, "-I", "-B", str(pkg)])
+    command = platform.hook_command(pkg, mode)
     if mode == "compat":
-        command += " --compat"
         spec.pop("PreToolUse")
         spec.pop("PostToolUse")
     for units in spec.values():
         for unit in units:
             for handler in unit["hooks"]:
                 handler["command"] = command
+                if platform.WINDOWS:
+                    handler["commandWindows"] = command
     return spec
 
 
@@ -214,10 +238,7 @@ def manage(args, home, folder, target):
         original = detached(current, {"original": None, "groups": legacy})
     # Detect legacy or duplicate registrations without changing other tools.
     require(
-        not any(
-            k in (original or b"").decode()
-            for k in (TAG, "understand-public/hooks/gate.py")
-        ),
+        not has_registration((original or b"").decode()),
         "发现另一份 Understand 注册，未合并",
     )
     if args.action == "status":
@@ -237,10 +258,7 @@ def manage(args, home, folder, target):
     require(not meta or mode == meta["mode"], "切换模式前请先卸载当前模式")
     if args.project:
         require(
-            not any(
-                k in (read(home / "hooks.json") or b"").decode()
-                for k in (TAG, "understand-public/hooks/gate.py")
-            ),
+            not has_registration((read(home / "hooks.json") or b"").decode()),
             "用户级已启用，不重复注册",
         )
     else:
@@ -251,16 +269,12 @@ def manage(args, home, folder, target):
     for toml in {home / "config.toml", target.with_name("config.toml")}:
         if toml.exists():
             require(
-                not any(
-                    k in toml.read_text()
-                    for k in ("understand-public/hooks/gate.py", TAG + "/")
-                ),
+                not has_registration(toml.read_text(encoding="utf-8-sig")),
                 "检测到内联注册，请先核对",
             )
-    require(shutil.which("codex"), "找不到 Codex CLI")
-    print(
-        subprocess.check_output(["codex", "--version"], text=True, timeout=10).strip()
-    )
+    cli = shutil.which("codex")
+    require(cli, "找不到 Codex CLI，请先安装并检查 PATH")
+    print(subprocess.check_output([cli, "--version"], text=True, timeout=10).strip())
     raw = archive()
     version = digest(raw)
     dest = folder / (version + ".pyz")
@@ -283,7 +297,7 @@ def manage(args, home, folder, target):
         }
         cmd = desired["UserPromptSubmit"][0]["hooks"][0]["command"]
         out = subprocess.check_output(
-            shlex.split(cmd),
+            platform.probe_command(cmd),
             input=encode(probe),
             cwd=tmp,
             env=dict(os.environ, HOME=tmp, CODEX_HOME=tmp),
@@ -335,15 +349,13 @@ def main():
     ident = "user"
     if args.project:
         root = args.project.resolve(strict=True)
-        require(
-            root.is_dir() and not (root / ".codex").is_symlink(), "需要真实项目目录"
-        )
+        require(root.is_dir() and not linked(root / ".codex"), "需要真实项目目录")
         target = root / ".codex/hooks.json"
         require(target != home / "hooks.json", "项目和用户级配置重叠")
         ident = "project-" + digest(str(root).encode())
     base = home / TAG
     folder = base / ident
-    require(not base.is_symlink() and not folder.is_symlink(), "托管目录不允许符号链接")
+    require(not linked(base) and not linked(folder), "托管目录不允许符号链接")
     if (
         not folder.exists()
         and not target.exists()
@@ -353,12 +365,12 @@ def main():
         print("没有托管安装")
         return
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with (base / ".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with (base / ".lock").open("a") as lock, platform.exclusive(lock):
         manage(args, home, folder, target)
 
 
 if __name__ == "__main__":
+    platform.configure_stdio()
     try:
         main()
     except (

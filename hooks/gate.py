@@ -1,6 +1,6 @@
-"""POSIX command hook for interactive, single-agent sessions."""
+"""Cross-platform command hook for interactive, single-agent sessions."""
 
-import fcntl
+from platform_utils import WINDOWS, configure_stdio, exclusive
 import hashlib
 import json
 import os
@@ -26,6 +26,11 @@ def deny(reason):
 
 
 def read_only(command):
+    if WINDOWS and re.fullmatch(
+        r"""(?i)(?:Get-Location|(?:Get-Content|Get-ChildItem)(?: -LiteralPath)? (?:[\w.\\:/-]+|'[\w.\\:/ -]+'|"[\w.\\:/ -]+"))""",
+        command,
+    ):
+        return True
     if command in ("git status", "git status --short", "git status -sb"):
         return True
     if re.fullmatch(r"sed -n '?[0-9]+(?:,[0-9]+)?p'? [\w./-]+", command):
@@ -58,7 +63,13 @@ def close(s, reason=None):
 
 
 def prefix(s):
+    if WINDOWS:
+        return "@'"
     return "printf '登记请求已提交' <<'PLAN_" + s["nonce"] + "'"
+
+
+def suffix(s):
+    return ("'@ | Out-Null # PLAN_" if WINDOWS else "PLAN_") + s["nonce"]
 
 
 def guide(s):
@@ -67,7 +78,18 @@ def guide(s):
         + "\n当前轮先只读。上次许可不能直接复用。涉及新的停止要求时先冻结相关工作，区分停止观察、停止重试和取消任务。"
     )
     if "nonce" not in s:
-        return text + "\n" + HINT
+        return (
+            text
+            + "\n"
+            + HINT
+            + (
+                " Windows 下可用 Get-Content -LiteralPath 和 Get-ChildItem。"
+                if WINDOWS
+                else ""
+            )
+        )
+    if WINDOWS:
+        text += "\n用 PowerShell 单引号 here-string，严格保留首行和末行的标识。路径使用正斜线。"
     return text + (
         "\n执行前核对原方案和当前回复。插问、引用、纠正不登记。实质变化先给新方案，末行单写等你确认后执行。"
         "仅本人明确批准后，先用 shell 单独执行下方三行登记。用一行有效 JSON 替换中间行。"
@@ -78,8 +100,8 @@ def guide(s):
         + prefix(s)
         + "\n"
         + '{"quote":"本轮批准原话","scope":"实际批准范围","limits":"限制和停点","files":[],"commands":[]}'
-        + "\nPLAN_"
-        + s["nonce"]
+        + "\n"
+        + suffix(s)
     )
 
 
@@ -88,8 +110,8 @@ def decide(s, raw):
     if (
         len(lines) != 3
         or lines[0] != prefix(s)
-        or lines[2] != "PLAN_" + s["nonce"]
-        or "\r" in raw
+        or lines[2] != suffix(s)
+        or "\r" in (raw.replace("\r\n", "\n") if WINDOWS else raw)
     ):
         return deny("登记命令格式错误")
     try:
@@ -124,7 +146,10 @@ def decide(s, raw):
     s.pop("nonce")
     s[FIELD]["status"] = "approved"
     s["previous"] = {k: excerpt(data[k]) for k in ("scope", "limits")}
-    s["permit"] = {"files": data["files"], "commands": data["commands"]}
+    s["permit"] = {
+        "files": [str(Path(p)) for p in data["files"]],
+        "commands": data["commands"],
+    }
     return {}
 
 
@@ -289,9 +314,8 @@ def main(data):
     )
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = root / hashlib.sha256(sid.encode()).hexdigest()
-    with path.with_suffix(".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        state = json.loads(path.read_text()) if path.exists() else {}
+    with path.with_suffix(".lock").open("a") as lock, exclusive(lock):
+        state = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         result = compatible(state, data) if compat else handle(state, data)
         with tempfile.NamedTemporaryFile(dir=root, mode="w", delete=False) as tmp:
             json.dump(state, tmp)
@@ -300,6 +324,7 @@ def main(data):
 
 
 if __name__ == "__main__":
+    configure_stdio()
     try:
         data = json.load(sys.stdin)
         print(json.dumps(main(data), ensure_ascii=False))

@@ -6,6 +6,8 @@
 
 ## 一句话安装
 
+Windows 原生、macOS、Linux 和 WSL 都用同一句话。Windows 无需安装 WSL 或手改 hooks.json。
+
 把下面这句话发给 Codex。请在你平时使用的项目里发起，无需先克隆仓库。
 
 ```text
@@ -30,7 +32,7 @@
 帮我检查 https://github.com/longisphotoing-max/codex-understand
 ```
 
-[给 Codex 的安装步骤](INSTALL.md) · [选择完整或项目模式](docs/setup.md) · [兼容性验证](docs/verification.md)
+[Windows 安装与排查](docs/windows.md) · [给 Codex 的安装步骤](INSTALL.md) · [选择完整或项目模式](docs/setup.md) · [兼容性验证](docs/verification.md)
 
 ## 试试这样交办
 
@@ -53,7 +55,7 @@
 | 让程序拦住首轮写入 | 检查[工具权限与登记范围](docs/scope.md#一次批准能做什么) |
 | 判断是否适合自己的工作流 | 查看[公开版保留了什么、还需要什么](docs/scope.md) |
 
-**完整安装只需一份仓库。** 启用 Hook 后，普通交办会自动加载 Understand 全文和汇报规则。只想试读方法，也可以[单独使用 Skill](docs/setup.md#单独使用-skill)。适用于 macOS 和 Linux 上的单主会话，建议先用测试项目。
+**完整安装只需一份仓库。** 启用 Hook 后，普通交办会自动加载 Understand 全文和汇报规则。只想试读方法，也可以[单独使用 Skill](docs/setup.md#单独使用-skill)。适用于 Windows、macOS 和 Linux 上的单主会话，建议先用测试项目。
 
 ## 一次交办怎样走完
 
@@ -102,7 +104,11 @@ flowchart TD
 
 [查看汇报方式](docs/reporting.md) · [了解会话恢复和停止范围](docs/scope.md)
 
-## 离线验证
+## 跨平台验证
+
+[GitHub Actions](https://github.com/longisphotoing-max/codex-understand/actions/workflows/checks.yml) 在 Windows、macOS 和 Linux 上检查安装、更新、卸载与 Hook 行为。测试无需登录或提供 API 密钥。
+
+Windows 可以把下方命令中的 `python3` 换成 `py -3` 或 `python`。
 
 使用 Python 3.10 或更新版本，在仓库根目录运行。测试使用标准库和临时目录，安装测试需要 Codex CLI。
 

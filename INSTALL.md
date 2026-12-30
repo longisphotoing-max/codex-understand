@@ -5,8 +5,19 @@
 ## 获取和检查
 
 1. 只从 [项目仓库](https://github.com/longisphotoing-max/codex-understand) 获取当前版本。已在刚取得的可信副本里时直接使用。否则执行下方命令，在同一个 shell 会话记住临时路径。不要在用户已有仓库里拉取、切分支或重置文件。
-2. 检查 macOS 或 Linux、Python 3.10+、Codex CLI 和 Git 是否可用。审阅 `install.py`、`hooks/` 和 `hooks.example.json`。确认目标用户目录是当前进程的 `CODEX_HOME`，未设置则使用 `~/.codex`。只核对其他配置的路径、同名冲突和已注册的处理器，不打印配置全文或凭据。
+2. 识别当前 Codex 进程环境。原生 Windows 直接走 PowerShell，WSL 单独按 Linux 处理，避免两个环境共用配置。检查 Python 3.10+、Codex CLI 和 Git 是否可用。审阅 `install.py`、`hooks/` 和 `hooks.example.json`。确认目标用户目录是当前进程的 `CODEX_HOME`，未设置则使用 `~/.codex`。只核对其他配置的路径、同名冲突和已注册的处理器，不打印配置全文或凭据。
 3. 默认用户级兼容模式。用户指定项目时用其项目根目录绝对路径。更新和卸载沿用安装时的范围。若用户级未安装，核对当前项目及其托管记录。多个目标无法区分时只问范围，不批量处理。
+
+**Windows PowerShell 5.1 或 7**（无需 WSL）
+
+```powershell
+$src = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+git clone --depth 1 https://github.com/longisphotoing-max/codex-understand.git $src
+if ($LASTEXITCODE -ne 0) { throw "Clone failed" }
+Write-Output $src
+```
+
+**macOS、Linux 或 WSL**
 
 ```sh
 src="$(mktemp -d)" && git clone --depth 1 https://github.com/longisphotoing-max/codex-understand.git "$src/repo" && printf '%s\n' "$src/repo"
@@ -14,7 +25,9 @@ src="$(mktemp -d)" && git clone --depth 1 https://github.com/longisphotoing-max/
 
 ## 执行一个动作
 
-将下面的相对路径换成刚取得的脚本绝对路径。在脚本所在目录执行也可以。
+Windows 在候选目录用 `& .\install.ps1 install`，更新、卸载和检查把末尾的动词换为 `update`、`uninstall`、`status`。项目范围用 `-Project`，完整模式用 `-Mode full`。如果脚本被执行策略拦截，遵守组织规定，不改执行策略。可用 Python 时按[Windows 指南](docs/windows.md)直接运行同一个安装器。不要复制旧版示例配置。
+
+macOS、Linux 或 WSL 将下面的相对路径换成刚取得的脚本绝对路径。在脚本所在目录执行也可以。
 
 | 请求 | 命令 |
 | --- | --- |

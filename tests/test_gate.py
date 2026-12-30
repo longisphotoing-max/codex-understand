@@ -160,3 +160,17 @@ class Gate(unittest.TestCase):
             )
         msg = self.event("SessionStart", "c", source="compact")
         self.assertNotIn("一、只改文案", str(msg))
+
+    @unittest.skipUnless(os.name == "nt", "Windows native")
+    def test_powershell_registration(self):
+        for cmd in ["Get-Content -LiteralPath '草稿 一.md'", r"Get-ChildItem .\docs"]:
+            self.assertEqual(self.tool(cmd), {})
+        lines = self.next_turn()
+        cmd = self.register(lines).replace("\n", "\r\n")
+        self.assertEqual(self.tool(cmd, "b"), {})
+        subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", cmd],
+            env=self.env,
+            check=True,
+        )
+        self.assertEqual(self.tool("touch x", "b"), {})
