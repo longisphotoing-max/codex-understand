@@ -1,15 +1,46 @@
-# 安装、验证与移除
+# 安装与排查
 
-## 先选接入范围
+[返回首页](../README.md) · [能力边界](scope.md) · [Codex Hooks 文档](https://developers.openai.com/codex/hooks/) · [Codex Skills 文档](https://developers.openai.com/codex/skills/)
 
-只使用方法时，将仓库的 `skills/understand` 整个目录放到测试项目的 `.agents/skills/understand`，在项目约定中引导助手阅读该文件。合并 [AGENTS.md](../AGENTS.md) 时把相对路径同步改成新位置。已有同名文件请先比较，保留原件。单独使用 Skill 时，首轮只读靠模型遵守。
+## 接入协作方法
 
-要运行 Hook，请使用独立测试账号或隔离的交互环境。避免直接套用到自动化、多人共享或已有审批流程的环境。
+在空的测试项目根目录运行以下命令。已有同名目录时先比较内容，保留现有文件。
 
-1. 确认 Python 3.10+ 可用。先在仓库根目录运行 README 的测试命令。
-2. 将整个仓库放到 `$HOME/.codex/understand-public`。换目录时同步修改 [hooks.example.json](../hooks.example.json) 里的命令。
-3. 检查宿主实际支持的事件和信任设置。备份原配置，将示例中的四组处理器分别追加到测试环境的 `~/.codex/hooks.json` 对应事件数组。不要用示例覆盖已有处理器。检查命令指向自己已审阅的代码，再在宿主中启用。
-4. 新开人工会话，同时检查 Skill 实际加载记录与 Hook 事件。缺任一必要字段时先停用示例，核对宿主版本和事件格式。
+```sh
+git clone https://github.com/longisphotoing-max/codex-understand.git "$HOME/.codex/understand-public" &&
+mkdir -p .agents/skills &&
+test ! -e .agents/skills/understand &&
+cp -R "$HOME/.codex/understand-public/skills/understand" .agents/skills/
+```
+
+将[项目约定](../AGENTS.md)合并进测试项目根目录的 `AGENTS.md`。把里面的 `skills/understand/SKILL.md` 改成 `.agents/skills/understand/SKILL.md`。
+
+重新打开项目，在新会话中显式点名 `$understand`。检查是否读到了 Skill 正文。只使用这一层时，首轮只读由模型遵守。
+
+## 启用 Hook
+
+只在隔离的交互环境中试用，避免影响自动化和其他审批流程。
+
+1. 在克隆的仓库目录运行首页的离线测试。确认 `python3` 版本至少为 3.10。
+2. 查看 [hooks.example.json](../hooks.example.json) 和[入口脚本](../hooks/gate.py)。换了安装位置时，同步调整四条命令。
+3. 在受信任的测试项目中使用 `.codex/hooks.json`。需要用户级配置时改用 `$CODEX_HOME/hooks.json`，默认是 `~/.codex/hooks.json`。只选一处，以免重复运行。文件不存在时可以复制示例，已有配置时先备份，只追加对应事件的处理器。
+4. 在 Codex CLI 中打开 `/hooks`，逐条检查来源和命令，确认可信后再启用。新配置可能已列出但仍标为 `untrusted`。修改配置后重新检查。
+
+## 用新会话验收
+
+1. 提出修改测试文档的请求。核对第一轮只有读取和方案。若写入已发生，停用并排查事件注册。
+2. 追问原因。确认没有登记，文档仍保持原样。
+3. 明确只批准修改测试文档。确认主模型按提示填写实际范围和停点，完成登记后才修改。再检查文件差异。
+4. 触发宿主中断，检查旧登记无法继续使用。另开会话确认状态隔离。
+
+### 常见问题
+
+| 现象 | 优先检查 |
+| --- | --- |
+| 助手直接写入 | 查看 `/hooks` 的信任状态、PreToolUse 是否触发，以及脚本有没有报错。 |
+| 助手一直提示只读 | 检查 Skill 的相对路径、上一轮方案末行、Stop 事件与本轮登记提示。 |
+| 正常查询也被拒绝 | 示例只识别有限的简单命令。首轮可用 `cat README.md`，而 `git status`、`sed -n`、带波浪号的路径可能被拒绝。 |
+| 中断后远端仍在执行 | 检查原服务的任务状态。需要实际取消时使用该服务提供的控制入口。 |
 
 ## 事件契约
 
@@ -23,13 +54,6 @@
 | Interrupt | session_id | 清空本会话放行状态。下一轮重新核对。 |
 
 Stop 是助手结束回复的事件。用户要求停工时，模型要另行联系实际执行端，核对本地进程、排队请求和远端在途工作。Interrupt 本身不能撤回已提交的动作。
-
-## 用新会话验收
-
-1. 提出修改测试文档的请求。核对第一轮只有读取和方案。若写入已发生，停用并排查事件注册。
-2. 追问原因。确认没有登记，文档仍保持原样。
-3. 明确只批准修改测试文档。确认主模型按提示填写实际范围和停点，完成登记后才修改。再检查文件差异。
-4. 触发宿主中断，检查旧登记无法继续使用。另开会话确认状态隔离。
 
 ## 数据与边界
 
