@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,10 +57,29 @@ def discover(env, project):
             proc.wait()
 
 
+@contextmanager
+def isolated_home():
+    # Windows may still be closing handles after the CLI has exited.
+    root = Path(tempfile.mkdtemp()).resolve()
+    try:
+        yield root
+    finally:
+        deadline = time.monotonic() + 30
+        while root.exists():
+            try:
+                shutil.rmtree(root)
+            except OSError as exc:
+                if (
+                    getattr(exc, "winerror", None) not in (5, 32, 145)
+                    or time.monotonic() >= deadline
+                ):
+                    raise
+                time.sleep(0.25)
+
+
 class NativeDiscovery(unittest.TestCase):
     def test_host(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
+        with isolated_home() as root:
             project = root / "demo"
             project.mkdir()
             home = root / "中文 home"
