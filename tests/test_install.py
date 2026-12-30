@@ -1,4 +1,5 @@
 import json
+import zipfile
 import os
 from pathlib import Path
 import shutil
@@ -271,3 +272,30 @@ class Lifecycle(unittest.TestCase):
         )
         self.cli("install", "--project", root, fail=True)
         self.assertFalse(self.path.exists())
+
+    def test_packed_windows_line_endings(self):
+        self.cli("install")
+        bundle = next((self.ch / "codex-understand-managed/user").glob("*.pyz"))
+        fixture = self.home / "fixture.pyz"
+        with zipfile.ZipFile(bundle) as src, zipfile.ZipFile(fixture, "w") as out:
+            for name in src.namelist():
+                raw = src.read(name)
+                if name.endswith(".md"):
+                    raw = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+                out.writestr(name, raw)
+        payload = dict(
+            hook_event_name="UserPromptSubmit",
+            turn_id="one",
+            session_id="crlf",
+            cwd=str(self.home),
+            prompt="检查",
+        )
+        result = subprocess.check_output(
+            [sys.executable, "-I", "-B", fixture, "--compat"],
+            input=json.dumps(payload).encode(),
+            env=self.env,
+        )
+        self.assertIn(
+            "Understand V5",
+            json.loads(result)["hookSpecificOutput"]["additionalContext"],
+        )

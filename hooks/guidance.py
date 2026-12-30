@@ -33,8 +33,13 @@ def resource(path):
         sys.modules["__main__"].__loader__, "archive"
     ):
         with zipfile.ZipFile(sys.modules["__main__"].__loader__.archive) as z:
-            return z.read(path.relative_to(ROOT).as_posix()).decode().strip()
-    return path.read_text(encoding="utf8").strip()
+            return (
+                z.read(path.relative_to(ROOT).as_posix())
+                .decode("utf-8-sig")
+                .replace("\r\n", "\n")
+                .strip()
+            )
+    return path.read_text(encoding="utf-8-sig").strip()
 
 
 def context(s):
